@@ -1,0 +1,896 @@
+{
+  "name": "Uk Company House Leads",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1072,
+        -32
+      ],
+      "id": "e7ebf098-b676-4810-bf31-74508ad795aa",
+      "name": "Trigger On Schedule Time"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "092519f8-3a95-4b21-99f1-059f0bdb1971",
+              "name": "sicCodes",
+              "value": "[ \"62012\" , \"62020\" , \"63110\" ]",
+              "type": "array"
+            },
+            {
+              "id": "e76307af-7226-4ec1-9b9b-62de6d36ee6d",
+              "name": "pageSize",
+              "value": 100,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -880,
+        -32
+      ],
+      "id": "81e999fb-9e2a-4115-b024-0557f84ed231",
+      "name": "Config Poll Settings"
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $json;\nconst items = resp.items ?? [];\nconst sicCode =$('Execute WorkFlow (Trigger -> Previous Workflow)').first().json.sicCode ;\n\nreturn items.map(c => {\n  const addr = c.registered_office_address ?? {};\n  return {\n    company_number: c.company_number ?? \"\",\n    company_name: c.company_name ?? \"\",\n    date_of_creation: c.date_of_creation ?? \"\",\n    sic_codes: (c.sic_codes ?? []).join(\", \"),\n    company_status: c.company_status ?? \"\",\n    company_type: c.company_type ?? \"\",\n    postcode: addr.postal_code ?? \"\",\n    locality: addr.locality ?? \"\",\n    country: addr.country ?? \"\",\n    source_sic: sicCode,\n    pulled_at_utc: new Date().toISOString().replace('T', ' ').split('.')[0],\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        672
+      ],
+      "id": "70c058f5-4ff3-4191-afd2-c13c98b5eb13",
+      "name": "Normalize Comapny Data"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6f5464e6-c358-458d-b887-1055fcec7fb9",
+              "name": "sicCode",
+              "value": "={{ $json.sicCode }}",
+              "type": "string"
+            },
+            {
+              "id": "8705a70f-1f62-412c-ac3e-84fd25c2515b",
+              "name": "incorporated_from",
+              "value": "={{ $json.incorporated_from }}",
+              "type": "string"
+            },
+            {
+              "id": "4f80dfcd-2a9c-48e1-8cd2-8418bdecfc5f",
+              "name": "incorporated_to",
+              "value": "={{ $json.incorporated_to }}",
+              "type": "string"
+            },
+            {
+              "id": "11e58851-d915-426d-87a1-1ebce9bbc884",
+              "name": "size",
+              "value": "={{ $json.size }}",
+              "type": "number"
+            },
+            {
+              "id": "e14ce36f-831b-4981-bd57-5d9204379573",
+              "name": "start_index",
+              "value": "=0",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -896,
+        320
+      ],
+      "id": "6ab79187-1d16-4c74-aaff-3e96551f18db",
+      "name": "Set Start Index"
+    },
+    {
+      "parameters": {
+        "jsCode": "const hits = $json.hits ?? 0;\nconst size = $('Set Start Index').first().json.size ?? 100;\n\nconst ctx =$('Set Start Index').first().json;\n\nconst pages = [];\nfor (let start = 0; start < hits; start += size) {\n  pages.push({\n    json: {\n      ...ctx,\n      start_index: start\n    }\n  });\n}\nreturn pages;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        320
+      ],
+      "id": "8866fb33-522b-40a2-9eaa-3923c22223c5",
+      "name": "Build Page Offsets"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { sicCodes, pageSize } = $json;\n\nreturn sicCodes.map(sic => ({\n  sicCode: sic,\n  size:pageSize,\n  start_index: 0\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -688,
+        -32
+      ],
+      "id": "66528a51-96e6-4b77-bbda-69a1a924834b",
+      "name": "Expand SIC Codes"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -496,
+        -32
+      ],
+      "id": "0007efaf-4a0e-4ba9-968b-0e9a007a10f8",
+      "name": "Loop Over SIC-Codes"
+    },
+    {
+      "parameters": {
+        "url": "https://api.company-information.service.gov.uk/advanced-search/companies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sic_codes",
+              "value": "={{ $json.sicCode }}"
+            },
+            {
+              "name": "incorporated_from",
+              "value": "={{ $json.incorporated_from }}"
+            },
+            {
+              "name": "incorporated_to",
+              "value": "={{ $json.incorporated_to }}"
+            },
+            {
+              "name": "size",
+              "value": "={{ $json.size }}"
+            },
+            {
+              "name": "start_index",
+              "value": "={{ $json.start_index }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -544,
+        672
+      ],
+      "id": "0aab7549-f94a-4b7b-a808-2210f2a35ae9",
+      "name": "Fetch Paged",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VyHIJaVFBUXQiE9u",
+          "name": "Test-Production Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -784,
+        656
+      ],
+      "id": "1a71d400-1846-44eb-8bd0-558aa7762cbc",
+      "name": "Loop Pagination"
+    },
+    {
+      "parameters": {
+        "url": "https://api.company-information.service.gov.uk/advanced-search/companies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sic_codes",
+              "value": "={{ $json.sicCode }}"
+            },
+            {
+              "name": "incorporated_from",
+              "value": "={{ $json.incorporated_from }}"
+            },
+            {
+              "name": "incorporated_to",
+              "value": "={{ $json.incorporated_to }}"
+            },
+            {
+              "name": "size",
+              "value": "=1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -704,
+        320
+      ],
+      "id": "064fbbc6-79b9-4e89-9650-7ffa98b1e740",
+      "name": "Fetch Pagination Counts",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VyHIJaVFBUXQiE9u",
+          "name": "Test-Production Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1d5x1lesvsDBZ3B4Orb3EMmWj5JaXK4oUttyuemUZ_NQ",
+          "mode": "list",
+          "cachedResultName": "Uk Companies list",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1d5x1lesvsDBZ3B4Orb3EMmWj5JaXK4oUttyuemUZ_NQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1d5x1lesvsDBZ3B4Orb3EMmWj5JaXK4oUttyuemUZ_NQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2064,
+        -304
+      ],
+      "id": "ea30c349-d00b-459b-ad20-53b96e66fe4b",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vKg9QwfBdxrpmjvq",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3a27b87e-9554-4be4-a3d3-9ea0fc7ceb62",
+              "leftValue": "={{ $json.lastSyncAt }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -32,
+        -16
+      ],
+      "id": "7e23d1e1-a541-4c1c-bc91-eaefa23bd9bc",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst now = new Date();\nconst from = new Date(now.getTime() - (2) * 24*60*60*1000);\n\nreturn [{\n  sicCode:$('Loop Over SIC-Codes').first().json.sicCode,\n  incorporated_from: from.toISOString().slice(0,10),\n  incorporated_to: now.toISOString().slice(0,10),\n  size: $('Loop Over SIC-Codes').first().json.size ?? 50,\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1152,
+        224
+      ],
+      "id": "b6cd2efb-5374-48ac-9411-1d9c0c8c0589",
+      "name": "Compute Date Range 2 days"
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\n\n// Start of today (00:00:00)\nconst startOfToday = new Date();\nstartOfToday.setHours(0, 0, 0, 0);\n\nreturn [{\n  sicCode: $('Loop Over SIC-Codes').first().json.sicCode,\n  incorporated_from: startOfToday.toISOString().slice(0, 10),\n  incorporated_to: now.toISOString().slice(0, 10),\n  size: $('Loop Over SIC-Codes').first().json.size ?? 50,\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1168,
+        432
+      ],
+      "id": "7c050b02-a35c-4fd8-ae22-a458943f4270",
+      "name": "Compute Date Range for Today"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rPCvK7A8PVjsQidd",
+          "mode": "list",
+          "cachedResultName": "sic_sync",
+          "cachedResultUrl": "/projects/864ll3uw2jofgVSq/datatables/rPCvK7A8PVjsQidd"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sicCode",
+              "keyValue": "={{$('Set Start Index').first().json.sicCode }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "bootstrapped": true,
+            "lastSyncAt": "={{ $now }}",
+            "sicCode": "={{$('Set Start Index').first().json.sicCode }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sicCode",
+              "displayName": "sicCode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lastSyncAt",
+              "displayName": "lastSyncAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "bootstrapped",
+              "displayName": "bootstrapped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -32,
+        320
+      ],
+      "id": "8bdc4f5d-4eaf-44d2-944e-1eef664259d2",
+      "name": "Upsert row(s)"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rPCvK7A8PVjsQidd",
+          "mode": "list",
+          "cachedResultName": "sic_sync",
+          "cachedResultUrl": "/projects/864ll3uw2jofgVSq/datatables/rPCvK7A8PVjsQidd"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sicCode",
+              "keyValue": "={{ $json.sicCode }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -224,
+        -16
+      ],
+      "id": "7f383366-040a-4b4d-a332-10a6c7bf7f95",
+      "name": "Get SIC Sync",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "k1Mj0MfqAzV8S0sq",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/k1Mj0MfqAzV8S0sq",
+          "cachedResultName": "Uk Company House Leads"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -272,
+        320
+      ],
+      "id": "5bf82638-c886-44dc-ba04-eacb52c2119d",
+      "name": "Execute Second Workflow"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -992,
+        656
+      ],
+      "id": "655192cb-66cb-4ef2-bb5a-52d99da20a78",
+      "name": "Execute WorkFlow (Trigger -> Previous Workflow)"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1d5x1lesvsDBZ3B4Orb3EMmWj5JaXK4oUttyuemUZ_NQ",
+          "mode": "list",
+          "cachedResultName": "Uk Companies list",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1d5x1lesvsDBZ3B4Orb3EMmWj5JaXK4oUttyuemUZ_NQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1d5x1lesvsDBZ3B4Orb3EMmWj5JaXK4oUttyuemUZ_NQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company Number": "={{ $json.company_number }}",
+            "company_name": "={{ $json.company_name }}",
+            "Date Of Creation": "={{ $json.date_of_creation }}",
+            "SIC Codes": "={{ $json.sic_codes }}",
+            "Company Status": "={{ $json.company_status }}",
+            "Company Type": "={{ $json.company_type }}",
+            "Postcode": "={{ $json.postcode }}",
+            "Locality": "={{ $json.locality }}",
+            "Country": "={{ $json.country }}",
+            "Source SIC": "={{ $json.source_sic }}",
+            "Pulled At": "={{ $json.pulled_at_utc }}"
+          },
+          "matchingColumns": [
+            "Company Number"
+          ],
+          "schema": [
+            {
+              "id": "Company Number",
+              "displayName": "Company Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date Of Creation",
+              "displayName": "Date Of Creation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SIC Codes",
+              "displayName": "SIC Codes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company Status",
+              "displayName": "Company Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company Type",
+              "displayName": "Company Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Postcode",
+              "displayName": "Postcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Locality",
+              "displayName": "Locality",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Country",
+              "displayName": "Country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source SIC",
+              "displayName": "Source SIC",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Pulled At",
+              "displayName": "Pulled At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -96,
+        672
+      ],
+      "id": "48e19d61-7571-41f0-a31d-fb11e24eca29",
+      "name": "Upsert Data in Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vKg9QwfBdxrpmjvq",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Trigger On Schedule Time": {
+      "main": [
+        [
+          {
+            "node": "Config Poll Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Poll Settings": {
+      "main": [
+        [
+          {
+            "node": "Expand SIC Codes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Comapny Data": {
+      "main": [
+        [
+          {
+            "node": "Upsert Data in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Start Index": {
+      "main": [
+        [
+          {
+            "node": "Fetch Pagination Counts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Page Offsets": {
+      "main": [
+        [
+          {
+            "node": "Execute Second Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand SIC Codes": {
+      "main": [
+        [
+          {
+            "node": "Loop Over SIC-Codes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over SIC-Codes": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get SIC Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Paged": {
+      "main": [
+        [
+          {
+            "node": "Normalize Comapny Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Pagination": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fetch Paged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Pagination Counts": {
+      "main": [
+        [
+          {
+            "node": "Build Page Offsets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        []
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Compute Date Range for Today",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compute Date Range 2 days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Date Range 2 days": {
+      "main": [
+        [
+          {
+            "node": "Set Start Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Date Range for Today": {
+      "main": [
+        [
+          {
+            "node": "Set Start Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert row(s)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over SIC-Codes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get SIC Sync": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Second Workflow": {
+      "main": [
+        [
+          {
+            "node": "Upsert row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute WorkFlow (Trigger -> Previous Workflow)": {
+      "main": [
+        [
+          {
+            "node": "Loop Pagination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Data in Sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Pagination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "d602c454-57c9-424e-b80b-5973eddca406",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d3c5d7aaabe6e0c0badde81a696f20c380de9bff17dd41210f16101d375eeb94"
+  },
+  "id": "k1Mj0MfqAzV8S0sq",
+  "tags": []
+}
